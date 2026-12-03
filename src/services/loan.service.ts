@@ -1,4 +1,4 @@
-import { CrearPrestamoDTO } from '../dtos/loan.dto';
+import { DatosCrearPrestamo } from '../dtos/loan.dto';
 import { ErrorDeDominio } from '../errors/domain.error';
 import {
   FiltrosPrestamo,
@@ -6,55 +6,48 @@ import {
   RepositorioPrestamos
 } from '../repositories/loan.repository';
 
-const EXPRESION_UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
+// El servicio coordina los casos de uso y aplica las reglas de quién puede ver o aceptar.
+// No conoce Express ni Prisma.
 export class ServicioPrestamos {
   constructor(private readonly repositorioPrestamos: RepositorioPrestamos) {}
 
-  public async crearPrestamo(datos: CrearPrestamoDTO): Promise<Prestamo> {
-    if (!Number.isInteger(datos.numeroPc) || datos.numeroPc <= 0) {
+  public async crearPrestamo(datos: DatosCrearPrestamo): Promise<Prestamo> {
+    // El instructor destinatario debe existir, ser instructor y estar activo
+    if (!(await this.repositorioPrestamos.esInstructorActivo(datos.instructorId))) {
       throw new ErrorDeDominio(
         'VALIDATION_ERROR',
-        'El número de PCs debe ser un entero positivo.'
+        'El instructor seleccionado no existe o no está activo.'
       );
     }
-
-    return this.repositorioPrestamos.crear({
-      roomId: datos.roomId.toLowerCase(),
-      instructorId: datos.instructorId.toLowerCase(),
-      guardaId: datos.guardaId.toLowerCase(),
-      numeroPc: datos.numeroPc
-    });
+    return this.repositorioPrestamos.crear(datos);
   }
 
-  public async consultarPrestamos(
-    filtros: FiltrosPrestamo = {}
-  ): Promise<Prestamo[]> {
-    if (filtros.roomId !== undefined && !this.esUuid(filtros.roomId)) {
-      throw new ErrorDeDominio(
-        'VALIDATION_ERROR',
-        'El filtro roomId debe ser un UUID válido.'
-      );
-    }
-
-    return this.repositorioPrestamos.buscarTodos({
-      roomId: filtros.roomId?.toLowerCase()
-    });
+  public consultarPrestamos(filtros: FiltrosPrestamo = {}): Promise<Prestamo[]> {
+    return this.repositorioPrestamos.buscarTodos(filtros);
   }
 
-  public async consultarPrestamoPorId(id: number): Promise<Prestamo> {
-    this.validarIdentificador(id);
-
+  // "propietario" limita quién puede ver el préstamo:
+  // el instructor asignado o el guarda que lo creó. El administrador no lleva límite.
+  public async consultarPrestamoPorId(
+    id: string,
+    propietario: Pick<FiltrosPrestamo, 'instructorId' | 'guardaId'> = {}
+  ): Promise<Prestamo> {
     const prestamo = await this.repositorioPrestamos.buscarPorId(id);
     if (!prestamo) {
       throw this.errorPrestamoInexistente(id);
     }
+    if (
+      (propietario.instructorId && prestamo.instructorId !== propietario.instructorId) ||
+      (propietario.guardaId && prestamo.guardaId !== propietario.guardaId)
+    ) {
+      throw new ErrorDeDominio('FORBIDDEN', 'No tienes permiso para consultar este préstamo.');
+    }
     return prestamo;
   }
 
-  public async aceptarPrestamo(id: number): Promise<Prestamo> {
-    this.validarIdentificador(id);
+  public async aceptarPrestamo(id: string, instructorId: string): Promise<Prestamo> {
+    // Primero se comprueba que el préstamo exista y esté asignado a este instructor
+    await this.consultarPrestamoPorId(id, { instructorId });
 
     const prestamoAceptado = await this.repositorioPrestamos.cambiarEstado(
       id,
@@ -65,7 +58,7 @@ export class ServicioPrestamos {
       return prestamoAceptado;
     }
 
-    // No se pudo cambiar el estado: o no existe, o ya estaba aceptado
+    // No se pudo cambiar el estado: ya estaba aceptado
     const prestamoActual = await this.repositorioPrestamos.buscarPorId(id);
     if (!prestamoActual) {
       throw this.errorPrestamoInexistente(id);
@@ -76,23 +69,10 @@ export class ServicioPrestamos {
     );
   }
 
-  private validarIdentificador(id: number): void {
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new ErrorDeDominio(
-        'VALIDATION_ERROR',
-        'El identificador del préstamo debe ser un entero positivo.'
-      );
-    }
-  }
-
-  private errorPrestamoInexistente(id: number): ErrorDeDominio {
+  private errorPrestamoInexistente(id: string): ErrorDeDominio {
     return new ErrorDeDominio(
       'NOT_FOUND',
       `No existe un préstamo con identificador ${id}.`
     );
-  }
-
-  private esUuid(valor: string): boolean {
-    return EXPRESION_UUID.test(valor);
   }
 }

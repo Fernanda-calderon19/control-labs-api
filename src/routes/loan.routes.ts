@@ -1,12 +1,35 @@
 import { Router } from 'express';
 import { ControladorPrestamos } from '../controllers/loan.controller';
-import { validarDatosPrestamo } from '../middlewares/validateLoan.middleware';
+import { autenticar, autorizar } from '../middlewares/auth.middleware';
+import {
+  validarBusquedaDePrestamos,
+  validarDatosPrestamo,
+  validarIdentificadorDePrestamo
+} from '../middlewares/validateLoan.middleware';
 
-const router = Router();
+const enrutador = Router();
 
-router.post('/', validarDatosPrestamo, ControladorPrestamos.crearPrestamo);
-router.get('/search', ControladorPrestamos.consultarPrestamosPorFiltro);
-router.get('/:id', ControladorPrestamos.consultarPrestamoPorId);
-router.put('/:id/accept', ControladorPrestamos.aceptarPrestamo);
+// Todas las rutas de préstamos exigen haber iniciado sesión
+enrutador.use(autenticar);
 
-export default router;
+enrutador.post('/', autorizar('GUARDA'), validarDatosPrestamo, ControladorPrestamos.crearPrestamo);
+enrutador.get(
+  '/search',
+  autorizar('ADMIN', 'GUARDA', 'INSTRUCTOR'),
+  validarBusquedaDePrestamos,
+  ControladorPrestamos.consultarPrestamosPorFiltro
+);
+enrutador.get(
+  '/:id',
+  autorizar('ADMIN', 'GUARDA', 'INSTRUCTOR'),
+  validarIdentificadorDePrestamo,
+  ControladorPrestamos.consultarPrestamoPorId
+);
+enrutador.put(
+  '/:id/accept',
+  autorizar('INSTRUCTOR'),
+  validarIdentificadorDePrestamo,
+  ControladorPrestamos.aceptarPrestamo
+);
+
+export default enrutador;

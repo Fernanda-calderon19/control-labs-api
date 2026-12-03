@@ -1,16 +1,23 @@
 import { NextFunction, Request, Response } from 'express';
 import { servicioPrestamos } from '../container';
-import { CrearPrestamoDTO } from '../dtos/loan.dto';
+import { DatosSolicitudPrestamo } from '../dtos/loan.dto';
 import { ErrorDeDominio } from '../errors/domain.error';
 
 export class ControladorPrestamos {
   public static crearPrestamo = async (
-    solicitud: Request<Record<string, string>, unknown, CrearPrestamoDTO>,
+    solicitud: Request<Record<string, string>, unknown, DatosSolicitudPrestamo>,
     respuesta: Response,
     siguiente: NextFunction
   ): Promise<void> => {
     try {
-      const prestamo = await servicioPrestamos.crearPrestamo(solicitud.body);
+      if (!solicitud.user) {
+        throw new ErrorDeDominio('UNAUTHORIZED', 'Debes iniciar sesión para continuar.');
+      }
+      // El guarda sale del token, nunca del cuerpo de la petición
+      const prestamo = await servicioPrestamos.crearPrestamo({
+        ...solicitud.body,
+        guardaId: solicitud.user.id
+      });
       respuesta.status(201).json({ success: true, data: prestamo });
     } catch (error) {
       siguiente(error);
@@ -18,20 +25,19 @@ export class ControladorPrestamos {
   };
 
   public static consultarPrestamosPorFiltro = async (
-    solicitud: Request,
+    solicitud: Request<Record<string, string>, unknown, unknown, { roomId?: string }>,
     respuesta: Response,
     siguiente: NextFunction
   ): Promise<void> => {
     try {
       const { roomId } = solicitud.query;
-      if (roomId !== undefined && typeof roomId !== 'string') {
-        throw new ErrorDeDominio(
-          'VALIDATION_ERROR',
-          'El filtro roomId debe ser un texto.'
-        );
-      }
-
-      const prestamos = await servicioPrestamos.consultarPrestamos({ roomId });
+      // El instructor ve solo los que le asignaron; el guarda, solo los que creó;
+      // el administrador (sin filtro de persona) ve todos.
+      const prestamos = await servicioPrestamos.consultarPrestamos({
+        roomId,
+        ...(solicitud.user?.rol === 'INSTRUCTOR' ? { instructorId: solicitud.user.id } : {}),
+        ...(solicitud.user?.rol === 'GUARDA' ? { guardaId: solicitud.user.id } : {})
+      });
       respuesta.status(200).json({ success: true, data: prestamos });
     } catch (error) {
       siguiente(error);
@@ -45,7 +51,12 @@ export class ControladorPrestamos {
   ): Promise<void> => {
     try {
       const prestamo = await servicioPrestamos.consultarPrestamoPorId(
-        Number(solicitud.params.id)
+        solicitud.params.id,
+        solicitud.user?.rol === 'INSTRUCTOR'
+          ? { instructorId: solicitud.user.id }
+          : solicitud.user?.rol === 'GUARDA'
+            ? { guardaId: solicitud.user.id }
+            : {}
       );
       respuesta.status(200).json({ success: true, data: prestamo });
     } catch (error) {
@@ -59,8 +70,12 @@ export class ControladorPrestamos {
     siguiente: NextFunction
   ): Promise<void> => {
     try {
+      if (!solicitud.user) {
+        throw new ErrorDeDominio('UNAUTHORIZED', 'Debes iniciar sesión para continuar.');
+      }
       const prestamo = await servicioPrestamos.aceptarPrestamo(
-        Number(solicitud.params.id)
+        solicitud.params.id,
+        solicitud.user.id
       );
       respuesta.status(200).json({ success: true, data: prestamo });
     } catch (error) {
