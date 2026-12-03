@@ -6,13 +6,11 @@ export const globalErrorHandler = (
   respuesta: Response,
   siguiente: NextFunction
 ): void => {
-  // Si ya se empezó a responder, se deja que Express termine la respuesta
   if (respuesta.headersSent) {
     siguiente(error);
     return;
   }
 
-  // JSON mal escrito en el cuerpo de la petición
   if (
     typeof error === 'object' &&
     error !== null &&
@@ -26,7 +24,6 @@ export const globalErrorHandler = (
     return;
   }
 
-  // Cualquier otro error: se registra en consola y al cliente solo se le da un mensaje general
   console.error(error);
   respuesta.status(500).json({
     status: 'error',
