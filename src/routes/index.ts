@@ -1,10 +1,11 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import loanRoutes from './loan.routes';
 import userRoutes from './user.routes';
 import roomRoutes from './room.routes';
 import equipmentRoutes from './equipment.routes';
 import incidentRoutes from './incident.routes';
 import dashboardRoutes from './dashboard.routes';
+import rutasAutenticacion from './auth.routes';
 
 const router = Router();
 
@@ -14,5 +15,6 @@ router.use('/rooms', roomRoutes);
 router.use('/equipment', equipmentRoutes);
 router.use('/incidents', incidentRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/auth', rutasAutenticacion);
 
 export default router;

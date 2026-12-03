@@ -1,5 +1,15 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
+import { ErrorDeDominio } from '../errors/domain.error';
 
+const estadoHttpPorCodigo: Record<ErrorDeDominio['codigo'], number> = {
+  VALIDATION_ERROR: 400,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403
+};
+
+// Único lugar donde los errores se convierten en respuestas.
 export const globalErrorHandler = (
   error: unknown,
   _solicitud: Request,
@@ -9,6 +19,16 @@ export const globalErrorHandler = (
   // Si ya se empezó a responder, se deja que Express termine la respuesta
   if (respuesta.headersSent) {
     siguiente(error);
+    return;
+  }
+
+  // Error de una regla del negocio
+  if (error instanceof ErrorDeDominio) {
+    respuesta.status(estadoHttpPorCodigo[error.codigo]).json({
+      success: false,
+      code: error.codigo,
+      error: error.message
+    });
     return;
   }
 
@@ -26,7 +46,7 @@ export const globalErrorHandler = (
     return;
   }
 
-  // Cualquier otro error: se registra en consola y al cliente solo se le da un mensaje general
+  // Cualquier otro error: el detalle queda en la consola y el cliente recibe un mensaje general
   console.error(error);
   respuesta.status(500).json({
     status: 'error',

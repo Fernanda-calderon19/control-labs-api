@@ -1,37 +1,85 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
+import { servicioPrestamos } from '../container';
+import { DatosSolicitudPrestamo } from '../dtos/loan.dto';
+import { ErrorDeDominio } from '../errors/domain.error';
 
-export class LoanController {
-  public static createLoan = (req: Request, res: Response): void => {
-    // TODO: llamar al servicio con req.body y responder 201 con el préstamo creado.
-    res.status(501).json({
-      success: false,
-      message: 'El registro de préstamos todavía no está implementado.'
-    });
+export class ControladorPrestamos {
+  public static crearPrestamo = async (
+    solicitud: Request<Record<string, string>, unknown, DatosSolicitudPrestamo>,
+    respuesta: Response,
+    siguiente: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!solicitud.user) {
+        throw new ErrorDeDominio('UNAUTHORIZED', 'Debes iniciar sesión para continuar.');
+      }
+      // El guarda sale del token, nunca del cuerpo de la petición
+      const prestamo = await servicioPrestamos.crearPrestamo({
+        ...solicitud.body,
+        guardaId: solicitud.user.id
+      });
+      respuesta.status(201).json({ success: true, data: prestamo });
+    } catch (error) {
+      siguiente(error);
+    }
   };
 
-  public static getLoansByFilter = (req: Request, res: Response): void => {
-    // TODO: tomar los filtros de req.query, llamar al servicio y responder con los resultados.
-    res.status(501).json({
-      success: false,
-      message: 'La consulta del historial todavía no está implementada.'
-    });
+  public static consultarPrestamosPorFiltro = async (
+    solicitud: Request<Record<string, string>, unknown, unknown, { roomId?: string }>,
+    respuesta: Response,
+    siguiente: NextFunction
+  ): Promise<void> => {
+    try {
+      const { roomId } = solicitud.query;
+      // El instructor ve solo los que le asignaron; el guarda, solo los que creó;
+      // el administrador (sin filtro de persona) ve todos.
+      const prestamos = await servicioPrestamos.consultarPrestamos({
+        roomId,
+        ...(solicitud.user?.rol === 'INSTRUCTOR' ? { instructorId: solicitud.user.id } : {}),
+        ...(solicitud.user?.rol === 'GUARDA' ? { guardaId: solicitud.user.id } : {})
+      });
+      respuesta.status(200).json({ success: true, data: prestamos });
+    } catch (error) {
+      siguiente(error);
+    }
   };
 
-  public static getLoanById = (req: Request, res: Response): void => {
-    const { id } = req.params;
-    // TODO: pasar id a la operación de consulta y responder con el préstamo encontrado.
-    res.status(501).json({
-      success: false,
-      message: `La consulta del préstamo ${id} todavía no está implementada.`
-    });
+  public static consultarPrestamoPorId = async (
+    solicitud: Request<{ id: string }>,
+    respuesta: Response,
+    siguiente: NextFunction
+  ): Promise<void> => {
+    try {
+      const prestamo = await servicioPrestamos.consultarPrestamoPorId(
+        solicitud.params.id,
+        solicitud.user?.rol === 'INSTRUCTOR'
+          ? { instructorId: solicitud.user.id }
+          : solicitud.user?.rol === 'GUARDA'
+            ? { guardaId: solicitud.user.id }
+            : {}
+      );
+      respuesta.status(200).json({ success: true, data: prestamo });
+    } catch (error) {
+      siguiente(error);
+    }
   };
 
-  public static acceptLoanInventory = (req: Request, res: Response): void => {
-    const { id } = req.params;
-    // TODO: pasar id a la operación de aceptación y responder con el resultado.
-    res.status(501).json({
-      success: false,
-      message: `La aceptación del préstamo ${id} todavía no está implementada.`
-    });
+  public static aceptarPrestamo = async (
+    solicitud: Request<{ id: string }>,
+    respuesta: Response,
+    siguiente: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!solicitud.user) {
+        throw new ErrorDeDominio('UNAUTHORIZED', 'Debes iniciar sesión para continuar.');
+      }
+      const prestamo = await servicioPrestamos.aceptarPrestamo(
+        solicitud.params.id,
+        solicitud.user.id
+      );
+      respuesta.status(200).json({ success: true, data: prestamo });
+    } catch (error) {
+      siguiente(error);
+    }
   };
 }
