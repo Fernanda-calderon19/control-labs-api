@@ -1,8 +1,8 @@
-import { RepositorioPrestamosEnMemoria } from './repositories/in-memory-loan.repository';
+import { prisma } from './db/prisma';
+import { RepositorioPrestamosPrisma } from './repositories/prisma-loan.repository';
 import { ServicioPrestamos } from './services/loan.service';
 
-// Aquí se crean las piezas y se conectan entre sí.
-// Para pasar a PostgreSQL solo cambia el repositorio de esta línea.
-const repositorioPrestamos = new RepositorioPrestamosEnMemoria();
+// Aquí se conectan las piezas. El servicio recibe el repositorio que guarda en PostgreSQL.
+const repositorioPrestamos = new RepositorioPrestamosPrisma(prisma);
 
 export const servicioPrestamos = new ServicioPrestamos(repositorioPrestamos);

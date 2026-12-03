@@ -1,0 +1,83 @@
+// Los modelos están en español. @@map y @map conectan cada nombre con la tabla
+// y la columna reales de PostgreSQL (que vienen del archivo bd.sql).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id                    String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                String     @unique @db.VarChar(255)
+  nombre                String     @db.VarChar(150)
+  rol                   String     @db.VarChar(20)
+  passwordHash     String?    @map("password_hash") @db.Text
+  activo                Boolean    @default(true)
+  fechaCreacion         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  prestamosComoInstructor Prestamo[] @relation("PrestamoInstructor")
+  prestamosComoGuarda   Prestamo[] @relation("PrestamoGuarda")
+  novedadesReportadas   Novedad[]  @relation("NovedadReportante")
+
+  @@map("users")
+}
+
+model Ambiente {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre               String   @unique @db.VarChar(100)
+  bloque               String   @db.VarChar(50)
+  capacidadComputadores Int     @map("capacidad_pcs")
+  estado               String   @default("OPERATIVO") @db.VarChar(20)
+  equipos              Equipo[]
+  prestamos            Prestamo[]
+
+  @@map("rooms")
+}
+
+model Equipo {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  placaSena    String    @unique @map("placa_sena") @db.VarChar(50)
+  codigoActivo String    @unique @map("codigo_activo") @db.VarChar(100)
+  tipo         String    @db.VarChar(50)
+  roomId   String    @map("room_id") @db.Uuid
+  estado       String    @default("OPERATIVO") @db.VarChar(20)
+  ambiente     Ambiente  @relation(fields: [roomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  novedades    Novedad[]
+
+  @@index([roomId], map: "idx_equipment_room")
+  @@map("equipment")
+}
+
+model Prestamo {
+  id                 BigInt    @id @default(autoincrement())
+  roomId         String    @map("room_id") @db.Uuid
+  instructorId       String    @map("instructor_id") @db.Uuid
+  guardaId           String    @map("guarda_id") @db.Uuid
+  numeroPc Int       @map("numero_pc")
+  estado             String    @default("PENDIENTE_APROBACION") @db.VarChar(24)
+  fechaCreacion      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  fechaAceptacion    DateTime? @map("accepted_at") @db.Timestamptz(6)
+  ambiente           Ambiente  @relation(fields: [roomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  instructor         Usuario   @relation("PrestamoInstructor", fields: [instructorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  guarda             Usuario   @relation("PrestamoGuarda", fields: [guardaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([roomId, fechaCreacion(sort: Desc)], map: "idx_loans_room_created")
+  @@map("loans")
+}
+
+model Novedad {
+  id            BigInt   @id @default(autoincrement())
+  equipoId      String   @map("equipment_id") @db.Uuid
+  reportadoPor  String   @map("reported_by") @db.Uuid
+  descripcion   String   @db.Text
+  prioridad     String   @db.VarChar(10)
+  estado        String   @default("PENDIENTE") @db.VarChar(16)
+  fechaCreacion DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  equipo        Equipo   @relation(fields: [equipoId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reportante    Usuario  @relation("NovedadReportante", fields: [reportadoPor], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([equipoId, estado], map: "idx_incidents_equipment_status")
+  @@map("incidents")
+}
